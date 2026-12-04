@@ -8738,6 +8738,7 @@ function runSpotlightEntities(dataManager, args = {}) {
     matchField,
     matchValue,
     predicate,
+    ...(region ? { seedIds: false } : {}),
     spec: { ...spec, label: label.label },
   });
 
