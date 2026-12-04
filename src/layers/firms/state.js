@@ -47,6 +47,7 @@ export function createFirmsState({ services, config }) {
     _contextIds: new Set(),
     _clickSubscription: null,
     _moveEndRemover: null,
+    _spotlightUnsub: null,
     _selectedFire: null,
     /**
      * What an application draws in place of the markers (`setMarkerStandIn`):
