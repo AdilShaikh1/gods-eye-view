@@ -1,0 +1,1 @@
+[out:json][timeout:180];(node["man_made"="surveillance"]["surveillance:type"~"(^|;)\s*ALPR\s*(;|$)",i](51.38,-2.75,51.54,-2.45);node["highway"="speed_camera"](51.38,-2.75,51.54,-2.45););out body;

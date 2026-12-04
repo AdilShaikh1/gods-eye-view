@@ -1,7 +1,7 @@
 import { normalizeDisplayText } from '../../data/displayText.js';
 import { QUERY_LIMIT, QUERY_SNAP_DEGREES } from './policy.js';
 
-function textTag(value) {
+export function textTag(value) {
   const t = normalizeDisplayText(value);
   return t || null;
 }
@@ -109,7 +109,7 @@ export function normalizeAlprNode(el) {
   };
 }
 
-function normalizeDirection(value) {
+export function normalizeDirection(value) {
   const degrees = numTag(value);
   return degrees != null && degrees >= 0 && degrees <= 360
     ? degrees % 360
