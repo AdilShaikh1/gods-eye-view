@@ -107,7 +107,10 @@ export function elementsFromOverpass(status, bodyText) {
     throw new Error('Overpass body has no elements array');
   const osmBase = body.osm3s?.timestamp_osm_base ?? null;
   // The value is copied into the committed pack, so only a plain UTC timestamp may pass.
-  if (osmBase !== null && !OSM_BASE_PATTERN.test(osmBase))
+  if (
+    osmBase !== null &&
+    (typeof osmBase !== 'string' || !OSM_BASE_PATTERN.test(osmBase))
+  )
     throw new Error('Overpass osm_base is not a UTC timestamp');
   return { elements: body.elements, osmBase };
 }

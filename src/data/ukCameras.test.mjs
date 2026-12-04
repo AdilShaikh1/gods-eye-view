@@ -84,6 +84,15 @@ test('elementsFromOverpass fails closed on a non-timestamp osmBase', () => {
   );
 });
 
+test('elementsFromOverpass rejects an osmBase wrapped in an array', () => {
+  const tampered = JSON.parse(bristolText);
+  tampered.osm3s.timestamp_osm_base = [bristol.osmBase];
+  assert.throws(
+    () => elementsFromOverpass(200, JSON.stringify(tampered)),
+    /osm_base/,
+  );
+});
+
 test('nodeQuery reproduces the query text the fixtures were recorded with', () => {
   assert.equal(nodeQuery(BRISTOL_BOX), readFixture('bristol-nodes.query.txt'));
 });

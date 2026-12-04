@@ -77,11 +77,14 @@ guardMessage(newTotals, oldTotals):
 # scripts/build-uk-cameras.mjs (IO)
 committed = readPackOrNull()
 rows_by_id = {}
-for tile in splitBox(UK_BOX, rows=2, cols=3):
-    result = firstAnswer(endpoints, e -> postWithBackoff(e, nodeQuery(tile)))   # retries 429/504, 3 tries, waits 10/30/60 s
-    if result failed: exit 1 with reason, pack untouched
+missed_tiles = []
+for tile in splitBox(UK_BOX, rows=4, cols=6):                       # 24 tiles
+    cached = readTileCache(tile) unless --fresh                       # .cache/uk-cameras/tiles/, reused for 24 h
+    result = cached or firstAnswer(endpoints, e -> postWithBackoff(e, nodeQuery(tile)))   # retries 429/504, 4 tries, waits 10/30/60 s
+    if result failed: missed_tiles.append(tile); continue             # failed tiles are never cached
+    if result was fetched: writeTileCache(tile, result); wait 5 s
     for node in result.elements: row = rowFromNode(node); if row: rows_by_id[row.osmId] = row   # dedupes tile seams
-    wait 5 s
+if missed_tiles: exit 1 listing them, no pack written
 rows = keepUkRows(values(rows_by_id), naturalEarthCountries)
 if guardMessage(totals(rows), totals(committed)) and not --force: exit 1, pack untouched
 write pack (missingKinds = ["speed_average","red_light","min_distance"]), README, speed .geojsonl (branch 2)
@@ -162,11 +165,11 @@ git commit -m "Add UK camera pack logic with recorded Overpass fixtures"
 - Consumes: everything Task 1 produces.
 - Produces: the committed pack file that Task 3 reads, with `missingKinds = ['speed_average','red_light','min_distance']`.
 
-- [ ] **Step 1: Write `scripts/build-uk-cameras.mjs`** following `scripts/build-admin-packs.mjs` style (shebang, `ROOT` from `import.meta.url`). Flags: `--force`, `--dry-run` (prints totals, writes nothing). Backoff on 429 and 504: three tries per endpoint, waiting 10, 30 and 60 s. Wait 5 s between tiles. Any tile with no successful answer means exit 1, with the reason printed and no file written. The README lists the endpoint used, the node query, `osmBase`, counts per kind, `missingKinds`, the licence, and the rebuild command `node scripts/build-uk-cameras.mjs`.
+- [ ] **Step 1: Write `scripts/build-uk-cameras.mjs`** following `scripts/build-admin-packs.mjs` style (shebang, `ROOT` from `import.meta.url`). Flags: `--force`, `--fresh` (ignores the tile cache), `--dry-run` (prints totals, writes no pack or README). Backoff on 429 and 504: four tries per endpoint, waiting 10, 30 and 60 s. Wait 5 s between fetched tiles. Each good tile is cached in `.cache/uk-cameras/tiles/` and reused for 24 h. Any tile with no successful answer means exit 1, listing the missing tiles, with no pack or README written. The README lists the default Overpass endpoints (or a fixed phrase when `UK_CAMERAS_OVERPASS` overrides them), the node query, `osmBase`, counts per kind, `missingKinds`, the licence, and the rebuild command `node scripts/build-uk-cameras.mjs`.
 
 - [ ] **Step 2: Dry run.** Run `node scripts/build-uk-cameras.mjs --dry-run`. Expected: about 3,500 speed and 1,400 ALPR cameras, within a few percent of 3,506 and 1,415, finishing in a few minutes. If a tile fails, report the reason to Adil and do not retry in a loop.
 
-- [ ] **Step 3: Real run.** Run `node scripts/build-uk-cameras.mjs`. Expected: the pack and README are written. The pack is around 250 KB and fewer than 300 KB. Then re-run it at once. Expected: the guard passes, since totals are unchanged.
+- [ ] **Step 3: Real run.** Run `node scripts/build-uk-cameras.mjs`. Expected: the pack and README are written. The pack is about 500 KB (505,602 bytes on 2026-12-04 for 4,922 cameras; ruling in the ledger). Then re-run it at once. Expected: the guard passes, since totals are unchanged.
 
 - [ ] **Step 4: Check the guard on the real pack.** Run with `UK_CAMERAS_OVERPASS` set to an unreachable URL. Expected: exit 1, and the pack file's modified time is unchanged.
 
@@ -311,6 +314,19 @@ git commit -m "Add the Speed Cameras layer for the UK"
 Branch 2 ends here: run the local gate and the seat rounds, then `npm run test:track`.
 
 ---
+
+## Branch 4 (later): `feature/uk-operator-cameras`
+
+Live camera images pulled straight from the operators into the app's existing camera catalogue (`server/providers/cctv/catalog.js`, the way TfL is wired). The app is for Adil's personal, non-redistributed use, and each card credits its operator ("© National Highways", Crown copyright). Plan it in detail after researching each endpoint from the operator's own documentation (read under the web-trust-policy skill); do not copy openhighways' code, which has no licence.
+
+Sources, in order:
+1. National Highways (England motorways and major A-roads; M4, M5 and M32 around Bristol, M4 at Reading).
+2. Nottingham City Council and Tyne & Wear UTMC (Open Government Licence, keyless).
+3. Traffic Wales and TrafficWatch NI, after checking how their public pages serve images and their terms.
+4. Councils with public camera pages: Durham, Derbyshire, Birmingham, Devon, Southend, checking each site's terms.
+5. CCTV location layers (locations only, no images): OpenStreetMap `man_made=surveillance` across the UK (about 16,000 nodes in Great Britain), and council location datasets where the licence allows reuse (Bristol's CCTV map and 2013 dataset, Nottingham, Sheffield, Barnet enforcement cameras). Check each council dataset's licence before using it.
+
+Out of scope: Traffic Scotland (registration required), trafficcameras.uk (its terms ban scraping), live images from Bristol council CCTV (not public), and any direct or exposed-stream access to council systems.
 
 ## Branch 3 (later): `feature/speed-camera-enforcement`
 

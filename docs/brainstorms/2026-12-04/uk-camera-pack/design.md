@@ -60,13 +60,14 @@ Measured on 2026-12-04 unless noted.
 
 ### 5.1 Build script: `scripts/build-uk-cameras.mjs`
 
-- Queries Overpass with a **bounding box**, not an area, and splits the UK box (49.8,-8.7 to 60.9,1.8) into tiles, about 2 × 3, so no single request times out.
+- Queries Overpass with a **bounding box**, not an area, and splits the UK box (49.8,-8.7 to 60.9,1.8) into tiles, 4 × 6 (24), so no single request times out.
 - Fetches, per tile:
   - ALPR nodes: `man_made=surveillance` with `surveillance:type` matching `ALPR`, case-insensitive. This reuses the semicolon-aware match in `buildOverpassQuery` (`src/layers/alpr/records.js`).
   - Fixed speed nodes: `highway=speed_camera`.
   - Enforcement relations: `type=enforcement` with `enforcement` in `maxspeed`, `average_speed`, `traffic_signals`, `mindistance`, plus their `device`, `from` and `to` member nodes.
 - Tries an ordered endpoint list. The default is `maps.mail.ru` first. An environment variable `UK_CAMERAS_OVERPASS` (comma-separated) overrides it. It sends the app's user agent, `OVERPASS_USER_AGENT` from `server/providers/overpass/constants.js`.
-- Waits between tiles and backs off on 429 and 504, so one build stays polite to a volunteer server.
+- Waits 5 s between fetched tiles and makes 4 tries per endpoint on 429 and 504, waiting 10, 30 and 60 s, so one build stays polite to a volunteer server.
+- Caches each good tile in `.cache/uk-cameras/tiles/` and reuses it for 24 h, so a failed run resumes where it stopped. `--fresh` ignores the cache. Failed tiles are never cached. The pack's `osmBase` is the oldest tile's.
 - Drops points inside any **non-UK** country outline in `src/data/local_data/natural_earth/countries.json`. An exclusion filter means a coarse coastline never drops a real UK coastal camera.
 - Runs the **node query** (ALPR and fixed speed) and the **relation query** (enforcement) as two separate passes. The node pass is required. The relation pass is optional: if it fails, the pack is still written, and its `missingKinds` field lists `speed_average`, `red_light` and `min_distance`, and the README says why.
 - Merges a `highway=speed_camera` node that is also a relation `device` into one record, and **adds** the relation's type to that record's `kinds`. A camera tagged both ALPR and speed, such as an average-speed camera that reads plates, keeps both kinds and appears in both layers (Adil's decision, 2026-12-04).
@@ -75,7 +76,7 @@ Measured on 2026-12-04 unless noted.
 
 ### 5.2 Pack format
 
-One JSON file, about 250 KB:
+One JSON file, about 500 KB (measured 2026-12-04: 505,602 bytes for 4,922 cameras with the 14 fields below; the earlier 234 KB estimate assumed 6 fields):
 
 ```json
 {
@@ -133,12 +134,16 @@ The last five fields carry the tags US ALPR cards already show: `manufacturer` (
 committed_pack = read_json_or_none(PACK_PATH)
 non_uk_outlines = countries_except("GB", NATURAL_EARTH_COUNTRIES)
 raw_elements = []
-for tile in split_box(UK_BOX, rows=2, cols=3):
-    response = first_successful(OVERPASS_ENDPOINTS, endpoint ->
-        post_with_backoff(endpoint, camera_query(tile), retry_on=[429, 504]))
-    if response is none: fail("tile failed", keep committed_pack)
+for tile in split_box(UK_BOX, rows=4, cols=6):
+    response = cached_tile(tile, max_age_hours=24) unless --fresh
+    if response is none:
+        response = first_successful(OVERPASS_ENDPOINTS, endpoint ->
+            post_with_backoff(endpoint, camera_query(tile), tries=4, waits=[10, 30, 60], retry_on=[429, 504]))
+        if response is none: missed_tiles.append(tile); continue   # failed tiles are never cached
+        write_tile_cache(tile, response)
+        wait(POLITE_DELAY_SECONDS)
     raw_elements += response.elements
-    wait(POLITE_DELAY_SECONDS)
+if missed_tiles: fail("tiles missed: " + missed_tiles, keep committed_pack)   # no pack written
 
 cameras_by_osm_id = {}
 for node in raw_elements where node.type == "node":
