@@ -1288,10 +1288,7 @@ test('unsupported ALPR coverage suppresses the nearby count and names the extrac
     const stats = alprCamerasLayer.getStats();
     assert.equal(stats.noCoverage, true);
     assert.equal(stats.countLabel, '');
-    assert.equal(
-      stats.loadingLabel,
-      'No ALPR data for this area — US and Canada only',
-    );
+    assert.equal(stats.loadingLabel, 'No ALPR data for this area');
   } finally {
     h.restore();
   }

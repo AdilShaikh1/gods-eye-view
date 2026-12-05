@@ -50,7 +50,7 @@ test("Bristol box returns the pack's Bristol ALPR cameras", async () => {
   assert.equal(source.label, tileSource.label);
 });
 
-test('a UK box with no ALPR still reports no coverage', async () => {
+test('a box outside the UK pack area with no ALPR still reports no coverage', async () => {
   const source = createUkAugmentedAlprSource(
     offlineTileSource(),
     createUkPackAlprSource(),
@@ -126,4 +126,43 @@ test('a failed pack load is retried once, then memoised', async () => {
   assert.equal(records.length, alprRowsIn(BRISTOL).length);
   await source.recordsIn(BRISTOL);
   assert.equal(calls, 2);
+});
+
+const READING = { south: 51.38, west: -1.1, north: 51.52, east: -0.85 };
+const DUBLIN = { south: 53.25, west: -6.36, north: 53.45, east: -6.16 };
+const BOULOGNE = { south: 50.63, west: 1.51, north: 50.83, east: 1.71 };
+
+const augmentedWith = (ukOptions) =>
+  createUkAugmentedAlprSource(
+    offlineTileSource(),
+    createUkPackAlprSource(ukOptions),
+  );
+
+test('a UK box with no pack cameras is covered, with no records', async () => {
+  assert.equal(alprRowsIn(READING).length, 0, 'the real pack has none here');
+  const result = await augmentedWith().fetch(READING);
+  assert.equal(result.records.length, 0);
+  assert.equal(result.noCoverage, false);
+  assert.deepEqual(result.coverage, READING);
+  validateAlprSnapshot(result);
+});
+
+// Both boxes lie inside the pack's lat/lon rectangle but centre on another country.
+for (const [name, box] of [
+  ['Dublin', DUBLIN],
+  ['Boulogne-sur-Mer', BOULOGNE],
+]) {
+  test(`a box centred on ${name} reports no coverage`, async () => {
+    assert.equal(alprRowsIn(box).length, 0, 'the real pack has none here');
+    const result = await augmentedWith().fetch(box);
+    assert.equal(result.noCoverage, true);
+    assert.deepEqual(result.records, []);
+  });
+}
+
+test('an unreadable countries pack falls back to the UK rectangle', async () => {
+  const result = await augmentedWith({
+    loadCountries: () => Promise.reject(new Error('countries missing')),
+  }).fetch(READING);
+  assert.equal(result.noCoverage, false);
 });

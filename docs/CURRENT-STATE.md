@@ -2383,6 +2383,9 @@ responses at 4 MiB, decoded cache at 64 entries/24 MiB per country with a one-ho
 TTL, and accepted records at 6,000; at most 1,500 cameras in view render,
 nearest the view centre first, and more than that reads "Coverage limited".
 Partial coverage remains explicit.
+UK cameras come from a bundled OpenStreetMap pack (ODbL) that merges with the
+US/Canada tiles. A UK view counts as covered when the pack has cameras there or
+when its centre is not inside another country, and UK cards show the pack date.
 Its `./layers/alpr` entry exposes a per-instance layer factory and bounded source
 adapter. Sources return normalized records, stale/coverage flags and their own
 attribution; rendering does not parse tile payloads. The standalone
@@ -10873,8 +10876,10 @@ closed. Performance and live agency reliability require recorded validation.
 
 ALPR admits z9-z12 detail only when the view fits 16 tiles,
 returning explicit zoom guidance before I/O and allowing the next smaller view to
-load normally. Outside the US/Canada extracts the row reads “No ALPR data for this
-area — US and Canada only” and suppresses the nearby count.
+load normally. Outside the US, Canada and UK coverage the row reads “No ALPR data for this
+area” and suppresses the nearby count. The UK pack covers a view when it has
+cameras there, or when the view overlaps the UK box and its centre is not in
+another country.
 
 Tile sources accept a separate `tileFetchImpl` for public vector tiles; API
 requests keep `fetchImpl`. The exported Overpass ALPR source uses `/api/overpass`;

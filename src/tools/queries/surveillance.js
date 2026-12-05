@@ -21,7 +21,7 @@ export const findAlprCameras = defineTool({
   title: 'License plate reader cameras',
   description:
     'Automated license plate reader (ALPR) cameras mapped in OpenStreetMap ' +
-    'in a US or Canadian area of at most 3° per side, nearest the center ' +
+    'in a US, Canadian or UK area of at most 3° per side, nearest the center ' +
     'first, with operator, manufacturer and facing direction.',
   inputSchema: {
     type: 'object',
@@ -50,8 +50,8 @@ export const findAlprCameras = defineTool({
     const result = await services.alpr.fetch(box, signal);
     if (result.noCoverage)
       return {
-        summary: `${area.label} is outside the US and Canadian camera coverage.`,
-        data: { ...capRows([], args.limit), coverage: 'US and Canada' },
+        summary: `${area.label} is outside the US, Canadian and UK camera coverage.`,
+        data: { ...capRows([], args.limit), coverage: 'US, Canada and UK' },
       };
     if (result.zoomIn)
       throw new ToolError(

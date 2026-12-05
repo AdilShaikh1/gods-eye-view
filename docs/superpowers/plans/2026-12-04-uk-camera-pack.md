@@ -38,7 +38,7 @@
 | `src/data/ukCameras.js` (create) | Pure pack logic: rows from nodes, Overpass response check, UK filter, guard, pack encode/decode, speed features | 1, 2 |
 | `src/data/ukCameras.test.mjs` (create) | Tests for the above, on recorded fixtures | 1, 2 |
 | `scripts/build-uk-cameras.mjs` (create) | IO shell: tiles, endpoints, backoff, read/write files | 1, 2 |
-| `scripts/fixtures/uk-cameras/*.json` (create) | Real recorded Overpass responses and error bodies | 1 |
+| `src/data/fixtures/uk-cameras/*.json` (create) | Real recorded Overpass responses and error bodies | 1 |
 | `src/data/local_data/uk_cameras/*` (generated) | The pack, speed GeoJSON lines, README | 1, 2 |
 | `src/layers/alpr/ukPackSource.js` (create) | UK pack ALPR source and the combined source | 1 |
 | `src/layers/alpr/ukPackSource.test.mjs` (create) | Tests for the above | 1 |
@@ -90,18 +90,20 @@ if guardMessage(totals(rows), totals(committed)) and not --force: exit 1, pack u
 write pack (missingKinds = ["speed_average","red_light","min_distance"]), README, speed .geojsonl (branch 2)
 
 # src/layers/alpr/ukPackSource.js, combined fetch(box)
-[tile, ukRecords] = await both(tileSource.fetch(box), packSource.recordsIn(box) catching errors -> [])
+if box does not overlap UK_BOX: return tileSource.fetch(box)
+[tile, ukRecords] = await both(tileSource.fetch(box), packSource.recordsIn(box) catching errors -> null)
+if ukRecords is null: return tile                      // a failed pack load says nothing about coverage
 merged = mergeById(tile.records, ukRecords)
 return { ...tile, records: merged,
          saturated: tile.saturated or merged.length >= QUERY_LIMIT,
-         noCoverage: tile.noCoverage and ukRecords.length == 0,
-         coverage: ukRecords.length ? box : tile.coverage }
+         noCoverage: tile.noCoverage and not ukCovered,  // records, or UK_BOX overlap with the centre outside other countries
+         coverage: ukCovered ? box : tile.coverage }
 ```
 
 ## Review process and stop rule
 
 - Every task gets three review seats: logic and correctness overseer, code quality, and security. Security reviews Tasks 2 and 3 (network calls, file writes, what ships) and Task 6 (public docs and credits). Where it is skipped, the ledger says why.
-- **Local gate before any seat round:** `npm test`, `npm run format:check`, `npm run build`, every earlier fixture test, and a comparison of pack counts against the previous pack that lists anything now missing. Seats start only when it is clean.
+- **Local gate before any seat round:** every check CI runs, the way CI runs it (`npm test`, `npm run format:check`, `npm run build`, `npm run check:boundaries`, `npm run layer-token:check -- --base-ref origin/main`, `npm run library:check`, `npm run doctor`, `npm run qa:conformance`, `npm run qa:stub-boot`, and `npm run qa:street-level:fixtures -- --strict --url http://localhost:4173` against `vite preview` built with the dummy Mapillary token), every earlier fixture test, and a comparison of pack counts against the previous pack that lists anything now missing. Seats start only when it is clean.
 - **Stop rule:** at most two seat rounds per branch. After that, only a leak, a regression or a broken documented promise triggers another round. Other edge cases go into the README as limits.
 - **Branch end:** run the app (`npm run dev`), check the real view by eye and by count, then `npm run test:track` with the dev server up.
 
@@ -115,7 +117,7 @@ Prerequisite: Adil has forked the repo (`gh repo fork --remote`) and created thi
 
 **Files:**
 - Create: `src/data/ukCameras.js`, `src/data/ukCameras.test.mjs`
-- Create: `scripts/fixtures/uk-cameras/bristol-nodes.json`, `scripts/fixtures/uk-cameras/dublin-nodes.json`, `scripts/fixtures/uk-cameras/error-remark.txt`, `scripts/fixtures/uk-cameras/error-504.html`
+- Create: `src/data/fixtures/uk-cameras/bristol-nodes.json`, `src/data/fixtures/uk-cameras/dublin-nodes.json`, `src/data/fixtures/uk-cameras/error-504.html`
 
 **Interfaces:**
 - Consumes: `isAlprSurveillanceType` (`src/layers/alpr/records.js`), `decodeRing` and `polygonsContain` (`src/data/adminBoundaries.js`).
@@ -135,7 +137,7 @@ Prerequisite: Adil has forked the repo (`gh repo fork --remote`) and created thi
 - [ ] **Step 2: Write the failing tests** in `src/data/ukCameras.test.mjs`:
   - `rowFromNode maps Bristol fixture nodes`: the count of rows with `alpr` equals the fixture's ALPR count, the count with `speed_fixed` equals its speed count, and every row has finite `lon`/`lat` and a non-empty `kinds`.
   - `a node tagged ALPR and speed_camera keeps both kinds`: built from a real fixture node with those tags if one exists. If none does, assert `rowFromNode` returns `kinds` in order `['alpr','speed_fixed']` for a fixture node, with `highway` added to a copy of its real tags.
-  - `elementsFromOverpass rejects error bodies`: both saved error bodies throw. A status of 504 throws. The Bristol body returns its elements and `osmBase`.
+  - `elementsFromOverpass rejects error bodies`: the saved 504 body throws (no real remark body could be captured). A status of 504 throws. The Bristol body returns its elements and `osmBase`.
   - `keepUkRows drops Irish cameras`: every Dublin fixture row is dropped, and every Bristol row is kept, using the real `countries.json`.
   - `splitBox covers the UK box without gaps`: 6 boxes for 2 × 3, and their union equals `UK_BOX`.
   - `rows from overlapping tiles dedupe by osmId`: feeding the Bristol elements twice into a map keyed by `osmId` gives the single-feed row count.
@@ -151,7 +153,7 @@ Prerequisite: Adil has forked the repo (`gh repo fork --remote`) and created thi
 - [ ] **Step 6: Hand back.** Summarise the change and give Adil:
 
 ```powershell
-git add src/data/ukCameras.js src/data/ukCameras.test.mjs scripts/fixtures/uk-cameras
+git add src/data/ukCameras.js src/data/ukCameras.test.mjs src/data/fixtures/uk-cameras
 git commit -m "Add UK camera pack logic with recorded Overpass fixtures"
 ```
 
@@ -188,12 +190,12 @@ git commit -m "Build the UK camera pack from OpenStreetMap"
 **Interfaces:**
 - Consumes: `decodePack` (Task 1); `loadBundledJson` (`src/data/bundledJson.js`); `validateAlprSnapshot`, `QUERY_LIMIT` (ALPR modules).
 - Produces:
-  - `createUkPackAlprSource({ loadPack?: () => Promise<Pack> }) -> { recordsIn(box, signal) -> Promise<AlprRecord[]>, packDate: () => string | null, attribution }`. Records have `id: 'alpr:<osmId>'`, every `normalizeAlprNode` field, and `packDate` (the pack's `osmBase` date, `YYYY-MM-DD`).
+  - `createUkPackAlprSource({ loadPack?: () => Promise<Pack>, loadCountries?: () => Promise<CountriesPack> }) -> { recordsIn(box, signal) -> Promise<AlprRecord[]>, centreOutsideForeignCountry(box, signal) -> Promise<boolean>, packDate: () => string | null, attribution }`. Records have `id: 'alpr:<osmId>'`, every `normalizeAlprNode` field, and `packDate` (the pack's `osmBase` date, `YYYY-MM-DD`).
   - `createUkAugmentedAlprSource(tileSource, ukSource) -> { fetch, detailZoom, label, attribution, destroy }`, where `label` is the tile source's translated label (`tileSource.label`). Named apart from open upstream PR #1537's `createCombinedAlprSource`.
 
 - [ ] **Step 1: Write the failing tests**, using the real committed pack and the real `createAlprTileSource` with a `tileFetchImpl` that throws. Views east of -50° never fetch.
   - `Bristol box returns the pack's Bristol ALPR cameras`: the count equals the pack's ALPR rows in the box, `noCoverage` is false, and `validateAlprSnapshot` accepts the result.
-  - `a UK box with no ALPR still reports no coverage`: a box over open sea west of Ireland (`{south:53,west:-12,north:53.1,east:-11.9}`) gives `noCoverage: true`.
+  - `a box outside the UK pack area with no ALPR still reports no coverage`: a box over open sea west of Ireland (`{south:53,west:-12,north:53.1,east:-11.9}`) gives `noCoverage: true`.
   - `an unreadable pack leaves the tile source unchanged`: `loadPack` rejects; a Bristol fetch resolves with the tile source's own result, without throwing.
   - `US boxes are unchanged`: reuse the recorded tile fixture from `src/layers/alpr/source.test.mjs`; the combined result's records equal the tile source's records for the same box.
   - `records carry the pack date`: every UK record's `packDate` equals the pack's `osmBase` date.
@@ -225,7 +227,7 @@ git commit -m "Merge the UK camera pack into the ALPR source"
 
 - [ ] **Step 2: Run and see them fail.** Run `npm test`. Expected: those tests fail.
 
-- [ ] **Step 3: Implement.** Wrap `createAlprTileSource(...)` with `createUkAugmentedAlprSource(tile, createUkPackAlprSource())` at all three sites. Add `packDate: record.packDate` to the card `properties`, and label it the way `lastVerified` is labelled ("UK pack, OSM as of"). Change the tool description on line 24 to say "a US, Canadian or UK area".
+- [ ] **Step 3: Implement.** Wrap `createAlprTileSource(...)` with `createUkAugmentedAlprSource(tile, createUkPackAlprSource())` at all three sites. Add `packDate: record.packDate` to the card `properties`, and label it the way `lastVerified` is labelled ("Pack date"). Change the tool description on line 24 to say "a US, Canadian or UK area".
 
 - [ ] **Step 4: Run the gate.** Run `npm test`, `npm run format:check` and `npm run build`. Expected: all green.
 

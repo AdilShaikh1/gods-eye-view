@@ -143,25 +143,34 @@ export function splitBox(box, rows, cols) {
   return tiles;
 }
 
-/**
- * Drop rows that fall inside any non-GB country outline. Excluding (rather
- * than requiring a UK match) means a coarse coastline never drops a real UK
- * coastal camera.
- */
-export function keepUkRows(rows, countriesPack) {
+/** Decoded outlines of every non-GB country in the countries pack. */
+export function decodeForeignOutlines(countriesPack) {
   const { decimals } = countriesPack.meta;
-  const foreignOutlines = countriesPack.features
+  return countriesPack.features
     .filter((feature) => feature.iso2 !== PACK_REGION)
     .map((feature) =>
       feature.polygons.map((polygon) =>
         polygon.map((ring) => decodeRing(ring, feature.d ?? decimals)),
       ),
     );
+}
+
+/** Whether a point falls inside any of the decoded foreign outlines. */
+export function insideForeignOutline(foreignOutlines, lat, lon) {
+  return foreignOutlines.some((polygons) =>
+    polygonsContain(polygons, lat, lon),
+  );
+}
+
+/**
+ * Drop rows that fall inside any non-GB country outline. Excluding (rather
+ * than requiring a UK match) means a coarse coastline never drops a real UK
+ * coastal camera.
+ */
+export function keepUkRows(rows, countriesPack) {
+  const foreignOutlines = decodeForeignOutlines(countriesPack);
   return rows.filter(
-    (row) =>
-      !foreignOutlines.some((polygons) =>
-        polygonsContain(polygons, row.lat, row.lon),
-      ),
+    (row) => !insideForeignOutline(foreignOutlines, row.lat, row.lon),
   );
 }
 

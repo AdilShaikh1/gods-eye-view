@@ -529,7 +529,7 @@ export function createAlprCamerasLayer({ source, services } = {}) {
             ? t('retrying mapped ALPR cameras')
             : t('loading mapped ALPR cameras')
           : state.noCoverage
-            ? t('No ALPR data for this area — US and Canada only')
+            ? t('No ALPR data for this area')
             : state.status === 'zoom-in'
               ? t('Zoom in to load mapped cameras')
               : [

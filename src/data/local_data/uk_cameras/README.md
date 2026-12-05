@@ -15,7 +15,7 @@ ALPR and fixed speed cameras in Great Britain and Northern Ireland, read from Op
 [out:json][timeout:180];(node["man_made"="surveillance"]["surveillance:type"~"(^|;)\s*ALPR\s*(;|$)",i](<south>,<west>,<north>,<east>);node["highway"="speed_camera"](<south>,<west>,<north>,<east>););out body;
 ```
 
-The box is split into 4 x 6 tiles inside {"south":49.8,"west":-8.7,"north":60.9,"east":1.8}. Rows are deduplicated by OSM id, Irish rows are dropped with the Natural Earth country outlines, and rows are sorted by OSM id.
+The box is split into 4 x 6 tiles inside {"south":49.8,"west":-8.7,"north":60.9,"east":1.8}. Rows are deduplicated by OSM id, rows inside any non-UK country outline (for example Ireland, the Isle of Man or France) are dropped using the Natural Earth country outlines, and rows are sorted by OSM id.
 
 ## Counts
 

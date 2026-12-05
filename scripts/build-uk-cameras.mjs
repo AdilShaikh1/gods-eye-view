@@ -7,7 +7,7 @@
  *   src/data/local_data/uk_cameras/README.md        provenance and limits
  *
  * Usage:
- *   node scripts/build-uk-cameras.mjs [--force] [--dry-run]
+ *   node scripts/build-uk-cameras.mjs [--force] [--fresh] [--dry-run]
  *
  *   --fresh    ignore cached tiles
  *   --dry-run  fetch and print totals, write no pack or README (fetched tiles still go to the cache)
@@ -161,7 +161,7 @@ ALPR and fixed speed cameras in Great Britain and Northern Ireland, read from Op
 ${nodeQuery({ south: '<south>', west: '<west>', north: '<north>', east: '<east>' })}
 \`\`\`
 
-The box is split into ${TILE_ROWS} x ${TILE_COLS} tiles inside ${JSON.stringify(UK_BOX)}. Rows are deduplicated by OSM id, Irish rows are dropped with the Natural Earth country outlines, and rows are sorted by OSM id.
+The box is split into ${TILE_ROWS} x ${TILE_COLS} tiles inside ${JSON.stringify(UK_BOX)}. Rows are deduplicated by OSM id, rows inside any non-UK country outline (for example Ireland, the Isle of Man or France) are dropped using the Natural Earth country outlines, and rows are sorted by OSM id.
 
 ## Counts
 

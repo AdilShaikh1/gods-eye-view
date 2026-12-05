@@ -16,6 +16,10 @@ import { createInstallationSource } from '../layers/installations/source.js';
 import { createSatelliteSource } from '../layers/satellites/source.js';
 import { createLaunchSource } from '../layers/launches/source.js';
 import { createAlprTileSource } from '../layers/alpr/source.js';
+import {
+  createUkAugmentedAlprSource,
+  createUkPackAlprSource,
+} from '../layers/alpr/ukPackSource.js';
 import { createWeatherSource } from '../layers/weather/source.js';
 import { createCycloneSource } from '../layers/cyclones/source.js';
 import { createWindSource } from '../layers/wind/source.js';
@@ -62,7 +66,10 @@ export function createStandaloneLayerSources(
     installations: createInstallationSource({ mapTiles: installationTiles }),
     satellites: createSatelliteSource(),
     launches: createLaunchSource(),
-    alpr: createAlprTileSource(),
+    alpr: createUkAugmentedAlprSource(
+      createAlprTileSource(),
+      createUkPackAlprSource(),
+    ),
     firms: createFirmsSource(),
     's2-ghostmaps': createGhostMapsSource(),
     // Same-origin /api/news: the local server proxies GEV_NEWS_ORIGIN and,

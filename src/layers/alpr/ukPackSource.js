@@ -1,10 +1,19 @@
 import { loadBundledJson } from '../../data/bundledJson.js';
-import { decodePack } from '../../data/ukCameras.js';
+import {
+  decodeForeignOutlines,
+  decodePack,
+  insideForeignOutline,
+  UK_BOX,
+} from '../../data/ukCameras.js';
 import { QUERY_LIMIT } from './policy.js';
 import { nearestToCentre } from './records.js';
 
 const UK_PACK_URL = new URL(
   '../../data/local_data/uk_cameras/uk_cameras.json',
+  import.meta.url,
+);
+const COUNTRIES_URL = new URL(
+  '../../data/local_data/natural_earth/countries.json',
   import.meta.url,
 );
 const KIND_ALPR = 'alpr';
@@ -38,10 +47,12 @@ function recordFromRow(row, packDate) {
 
 /**
  * ALPR cameras from the committed UK pack, read once on first use.
- * @param {{loadPack?: () => Promise<object>}} [options] Pack loader (injectable for a failed load).
+ * @param {{loadPack?: () => Promise<object>, loadCountries?: () => Promise<object>}} [options]
+ *   Pack and country-outline loaders (injectable for a failed load).
  */
 export function createUkPackAlprSource({
   loadPack = () => loadBundledJson(UK_PACK_URL),
+  loadCountries = () => loadBundledJson(COUNTRIES_URL),
 } = {}) {
   let loaded = null;
   let packDate = null;
@@ -61,7 +72,36 @@ export function createUkPackAlprSource({
       });
     return loaded;
   };
+  // Read only when a UK-rectangle box has no pack cameras; a failed read is
+  // forgotten so the next view retries it.
+  let foreignOutlines = null;
+  const loadForeignOutlines = () => {
+    foreignOutlines ??= loadCountries()
+      .then(decodeForeignOutlines)
+      .catch((error) => {
+        foreignOutlines = null;
+        throw error;
+      });
+    return foreignOutlines;
+  };
   return {
+    /**
+     * Whether the box centre is not inside another country. Without the
+     * outlines, the UK rectangle alone decides, so a failed read never breaks ALPR.
+     */
+    async centreOutsideForeignCountry(box, signal) {
+      try {
+        const outlines = await loadForeignOutlines();
+        return !insideForeignOutline(
+          outlines,
+          (box.south + box.north) / 2,
+          (box.west + box.east) / 2,
+        );
+      } catch {
+        signal?.throwIfAborted();
+        return true;
+      }
+    },
     async recordsIn(box, signal) {
       const rows = await load();
       signal?.throwIfAborted();
@@ -80,19 +120,36 @@ export function createUkPackAlprSource({
   };
 }
 
+/** Whether any part of the box lies in the area the UK pack covers. */
+function boxOverlapsUk(box) {
+  return (
+    box.south <= UK_BOX.north &&
+    box.north >= UK_BOX.south &&
+    box.west <= UK_BOX.east &&
+    box.east >= UK_BOX.west
+  );
+}
+
 /** Tile source plus the UK pack; a pack failure never breaks the tile result. */
 export function createUkAugmentedAlprSource(tileSource, ukSource) {
   return {
     async fetch(box, signal) {
+      // Views outside the UK rectangle never touch the pack.
+      if (!boxOverlapsUk(box)) return tileSource.fetch(box, signal);
       const [tile, ukRecords] = await Promise.all([
         tileSource.fetch(box, signal),
         ukSource.recordsIn(box, signal).catch(() => {
           // An abort must still surface; only a failed pack load is swallowed.
           signal?.throwIfAborted();
-          return [];
+          return null; // a failed load, unlike an empty result, says nothing about coverage
         }),
       ]);
-      if (!ukRecords.length) return tile;
+      if (ukRecords === null) return tile;
+      if (
+        !ukRecords.length &&
+        !(await ukSource.centreOutsideForeignCountry(box, signal))
+      )
+        return tile;
       const byId = new Map(tile.records.map((record) => [record.id, record]));
       for (const record of ukRecords) byId.set(record.id, record);
       const merged = [...byId.values()];

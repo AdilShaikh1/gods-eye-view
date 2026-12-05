@@ -100,12 +100,12 @@ The last five fields carry the tags US ALPR cards already show: `manufacturer` (
 - New `createUkPackAlprSource()` loads the pack once with `loadBundledJson` (`src/data/bundledJson.js`). It returns rows whose `kinds` include `alpr`, inside the query box, as records in the shape `normalizeAlprNode` produces (`id: 'alpr:<osmId>'`, `latitude`, `longitude`, `directionDeg`, `operator`, `ref`, `lastVerified`, `source`).
 - New `createUkAugmentedAlprSource(tileSource, packSource)` exposes the same surface the layer calls: `fetch`, `detailZoom`, `label`, `attribution`, `destroy`. Its `fetch`:
   - Calls both sources and merges records by `id`.
-  - Reports `noCoverage` only when **both** report no coverage. The tile source says `noCoverage` for any view east of -50° longitude (`src/layers/alpr/source.js:109`), so the pack must be able to clear it.
+  - Sets `noCoverage` to false when the pack has records, or when the box overlaps `UK_BOX` and its centre is not inside another country's outline. The tile source says `noCoverage` for any view east of -50° longitude (`src/layers/alpr/source.js:109`), so the pack must be able to clear it. A box outside `UK_BOX` goes to the tile source alone. A failed pack load leaves the tile result unchanged.
   - For pack-only views, reports `coverage` as the snapped query box, `stale: false`, and `saturated` when the merged count reaches `QUERY_LIMIT`.
 - The output must pass `validateAlprSnapshot` (`src/layers/alpr/records.js`).
-- The layer reads `source.label` once, at construction (`src/layers/alpr/index.js:289`), so the augmented source keeps the tile source's translated label, "OpenStreetMap · community mapped", which is true for both sources. The UK pack's OSM date appears on each UK camera card and in the pack README, not in the label.
+- The layer reads `source.label` once, at construction (`src/layers/alpr/index.js:289`), so the augmented source keeps the tile source's translated label, "OpenStreetMap · community mapped", which is true for both sources. The UK pack's OSM date appears on each UK camera card as "Pack date: 2026-12-04" and in the pack README, not in the label.
 - Wire the combined source into all three places that build the ALPR source: the slot default in `src/data/alprCameras.js`, the standalone default in `src/standalone/layerSources.js`, and the analyst tools in `src/tools/services.js`.
-- In the analyst tools, `find_alpr_cameras` (`src/tools/queries/surveillance.js`) changes its description and its no-coverage message from "US and Canada" to "US, Canada and the UK". A `find_speed_cameras` tool is out of scope for now.
+- In the analyst tools, `find_alpr_cameras` (`src/tools/queries/surveillance.js`) changes its description and its no-coverage message from "US and Canada" to "US, Canada and UK". A `find_speed_cameras` tool is out of scope for now.
 
 ### 5.4 Speed Cameras layer
 
@@ -123,7 +123,7 @@ The last five fields carry the tags US ALPR cards already show: `manufacturer` (
 ### 5.5 What the user sees
 
 - The Speed Cameras row reads "UK · OSM as of 4 Dec 2026 · community-mapped, incomplete". It is a new layer, so it can read the pack date after loading.
-- The Mapped ALPR Cameras row keeps its static label (see 5.3). UK ALPR cards show "UK pack · OSM as of 4 Dec 2026".
+- The Mapped ALPR Cameras row keeps its static label (see 5.3). UK ALPR cards show "Pack date: 2026-12-04".
 - If the pack lists `missingKinds`, the Speed Cameras row adds "average-speed and red-light not yet loaded".
 - Both layers add "© OpenStreetMap contributors, ODbL" to the attribution list while on, as ALPR does today.
 
@@ -164,9 +164,9 @@ for relation in relation_elements:
 
 kept_rows = [row for row in cameras_by_osm_id.values()
              if not inside_any(row.lon, row.lat, non_uk_outlines)]
-if committed_pack and any_kind_dropped_more_than(kept_rows, committed_pack, 0.20) and not FORCE:
+if committed_pack and two_totals_dropped_more_than(kept_rows, committed_pack, 0.20) and not FORCE:  # ALPR total, and any speed kind total
     fail("count dropped", keep committed_pack)
-write_json(PACK_PATH, pack(kept_rows, osm_base=response.osm3s.timestamp_osm_base))
+write_json(PACK_PATH, pack(kept_rows, osm_base=oldest(tile.osm3s.timestamp_osm_base for tile in tiles)))
 write_readme(PACK_DIR, provenance)
 
 # combined ALPR source, fetch(query_box)
@@ -177,8 +177,8 @@ return {
     records: merged,
     stale: tile_result.stale,
     saturated: len(merged) >= QUERY_LIMIT,
-    noCoverage: tile_result.noCoverage and len(pack_records) == 0,
-    coverage: tile_result.coverage if not pack_records else query_box,
+    noCoverage: tile_result.noCoverage and not uk_covered,  # pack records, or UK_BOX overlap with the centre outside other countries
+    coverage: query_box if uk_covered else tile_result.coverage,
 }
 ```
 
@@ -186,7 +186,7 @@ return {
 
 - Unit tests with **real data**: record today's Overpass responses for the Bristol box as fixtures under the test folder. No synthetic records.
 - The build script parses the fixtures into the expected rows and kinds, merges relation devices with nodes, filters non-UK points, and refuses to overwrite a pack when a count drops.
-- The combined source: `noCoverage` clears when the pack has records, records merge by id, and output passes `validateAlprSnapshot`.
+- The combined source: `noCoverage` clears when the pack has records or the box is a UK box centred on the UK (Reading), stays set for Dublin and Boulogne-sur-Mer, and a failed pack load leaves the tile result unchanged; records merge by id, and output passes `validateAlprSnapshot`.
 - End to end in the running app, by eye and by count:
   - Bristol box: 8 ALPR and about 50 speed cameras.
   - Reading box: about 54 speed cameras and 0 ALPR.
