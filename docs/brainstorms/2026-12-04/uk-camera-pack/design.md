@@ -98,12 +98,12 @@ The last five fields carry the tags US ALPR cards already show: `manufacturer` (
 ### 5.3 ALPR layer: combined source
 
 - New `createUkPackAlprSource()` loads the pack once with `loadBundledJson` (`src/data/bundledJson.js`). It returns rows whose `kinds` include `alpr`, inside the query box, as records in the shape `normalizeAlprNode` produces (`id: 'alpr:<osmId>'`, `latitude`, `longitude`, `directionDeg`, `operator`, `ref`, `lastVerified`, `source`).
-- New `createCombinedAlprSource(tileSource, packSource)` exposes the same surface the layer calls: `fetch`, `detailZoom`, `label`, `attribution`, `destroy`. Its `fetch`:
+- New `createUkAugmentedAlprSource(tileSource, packSource)` exposes the same surface the layer calls: `fetch`, `detailZoom`, `label`, `attribution`, `destroy`. Its `fetch`:
   - Calls both sources and merges records by `id`.
   - Reports `noCoverage` only when **both** report no coverage. The tile source says `noCoverage` for any view east of -50° longitude (`src/layers/alpr/source.js:109`), so the pack must be able to clear it.
   - For pack-only views, reports `coverage` as the snapped query box, `stale: false`, and `saturated` when the merged count reaches `QUERY_LIMIT`.
 - The output must pass `validateAlprSnapshot` (`src/layers/alpr/records.js`).
-- The layer reads `source.label` once, at construction (`src/layers/alpr/index.js:289`), so the combined label is static and names both sources: "OpenStreetMap · US/Canada hourly + UK pack". The UK pack's OSM date appears on each UK camera card and in the pack README, not in the label.
+- The layer reads `source.label` once, at construction (`src/layers/alpr/index.js:289`), so the augmented source keeps the tile source's translated label, "OpenStreetMap · community mapped", which is true for both sources. The UK pack's OSM date appears on each UK camera card and in the pack README, not in the label.
 - Wire the combined source into all three places that build the ALPR source: the slot default in `src/data/alprCameras.js`, the standalone default in `src/standalone/layerSources.js`, and the analyst tools in `src/tools/services.js`.
 - In the analyst tools, `find_alpr_cameras` (`src/tools/queries/surveillance.js`) changes its description and its no-coverage message from "US and Canada" to "US, Canada and the UK". A `find_speed_cameras` tool is out of scope for now.
 

@@ -188,8 +188,8 @@ git commit -m "Build the UK camera pack from OpenStreetMap"
 **Interfaces:**
 - Consumes: `decodePack` (Task 1); `loadBundledJson` (`src/data/bundledJson.js`); `validateAlprSnapshot`, `QUERY_LIMIT` (ALPR modules).
 - Produces:
-  - `createUkPackAlprSource({ loadPack?: () => Promise<Pack> }) -> { recordsIn(box, signal) -> Promise<AlprRecord[]>, packDate: () => string | null, attribution, label }`. Records have `id: 'alpr:<osmId>'`, every `normalizeAlprNode` field, and `packDate` (the pack's `osmBase` date, `YYYY-MM-DD`).
-  - `createCombinedAlprSource(tileSource, ukSource) -> { fetch, detailZoom, label, attribution, destroy }`, where `label` is `'OpenStreetMap · US/Canada hourly + UK pack'`.
+  - `createUkPackAlprSource({ loadPack?: () => Promise<Pack> }) -> { recordsIn(box, signal) -> Promise<AlprRecord[]>, packDate: () => string | null, attribution }`. Records have `id: 'alpr:<osmId>'`, every `normalizeAlprNode` field, and `packDate` (the pack's `osmBase` date, `YYYY-MM-DD`).
+  - `createUkAugmentedAlprSource(tileSource, ukSource) -> { fetch, detailZoom, label, attribution, destroy }`, where `label` is the tile source's translated label (`tileSource.label`). Named apart from open upstream PR #1537's `createCombinedAlprSource`.
 
 - [ ] **Step 1: Write the failing tests**, using the real committed pack and the real `createAlprTileSource` with a `tileFetchImpl` that throws. Views east of -50° never fetch.
   - `Bristol box returns the pack's Bristol ALPR cameras`: the count equals the pack's ALPR rows in the box, `noCoverage` is false, and `validateAlprSnapshot` accepts the result.
@@ -219,13 +219,13 @@ git commit -m "Merge the UK camera pack into the ALPR source"
 - Test: the existing tests for these files (`src/data/alprCameras.test.mjs`, `src/tools/queries/surveillance.test.mjs`, ALPR presentation tests)
 
 **Interfaces:**
-- Consumes: `createCombinedAlprSource`, `createUkPackAlprSource` (Task 3).
+- Consumes: `createUkAugmentedAlprSource`, `createUkPackAlprSource` (Task 3).
 
 - [ ] **Step 1: Update the tests first.** In `surveillance.test.mjs`, the no-coverage summary reads `is outside the US, Canadian and UK camera coverage.` and `coverage` is `'US, Canada and UK'`. Add a presentation test: a record with `packDate: '2026-12-04'` puts `packDate` in the card `properties`, and a record without it does not.
 
 - [ ] **Step 2: Run and see them fail.** Run `npm test`. Expected: those tests fail.
 
-- [ ] **Step 3: Implement.** Wrap `createAlprTileSource(...)` with `createCombinedAlprSource(tile, createUkPackAlprSource())` at all three sites. Add `packDate: record.packDate` to the card `properties`, and label it the way `lastVerified` is labelled ("UK pack, OSM as of"). Change the tool description on line 24 to say "a US, Canadian or UK area".
+- [ ] **Step 3: Implement.** Wrap `createAlprTileSource(...)` with `createUkAugmentedAlprSource(tile, createUkPackAlprSource())` at all three sites. Add `packDate: record.packDate` to the card `properties`, and label it the way `lastVerified` is labelled ("UK pack, OSM as of"). Change the tool description on line 24 to say "a US, Canadian or UK area".
 
 - [ ] **Step 4: Run the gate.** Run `npm test`, `npm run format:check` and `npm run build`. Expected: all green.
 
