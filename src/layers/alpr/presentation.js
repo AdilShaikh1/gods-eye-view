@@ -411,6 +411,7 @@ export function createAlprPresentation({ state, services, source }) {
           directionDeg: record.directionDeg,
           ref: record.ref,
           lastVerified: record.lastVerified,
+          packDate: record.packDate,
           osmId: record.osmId,
           sourceTag: record.source,
         },

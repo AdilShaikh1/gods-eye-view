@@ -72,14 +72,14 @@ test('coverage, size and zoom limits are reported', async () => {
     tools: coreTools,
     services: { alpr: alpr({ records: [], noCoverage: true }) },
   });
+  const outsideResult = await outside.call('find_alpr_cameras', {
+    area: { lat: 51.5, lon: -0.1, radius_km: 5 },
+  });
   assert.equal(
-    (
-      await outside.call('find_alpr_cameras', {
-        area: { lat: 51.5, lon: -0.1, radius_km: 5 },
-      })
-    ).summary,
-    '5 km around 51.500, -0.100 is outside the US and Canadian camera coverage.',
+    outsideResult.summary,
+    '5 km around 51.500, -0.100 is outside the US, Canadian and UK camera coverage.',
   );
+  assert.equal(outsideResult.data.coverage, 'US, Canada and UK');
   await assert.rejects(
     outside.call('find_alpr_cameras', { area: { bbox: [-100, 30, -95, 35] } }),
     /at most 3° on each side/,

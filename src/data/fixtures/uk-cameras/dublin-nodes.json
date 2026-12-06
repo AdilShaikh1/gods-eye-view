@@ -1,0 +1,72 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-04T18:22:04Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 12299230582,
+  "lat": 53.3579277,
+  "lon": -6.2313070,
+  "tags": {
+    "direction": "340",
+    "highway": "speed_camera",
+    "maxspeed": "80"
+  }
+},
+{
+  "type": "node",
+  "id": 12299230583,
+  "lat": 53.3578945,
+  "lon": -6.2312511,
+  "tags": {
+    "direction": "160",
+    "highway": "speed_camera",
+    "maxspeed": "80"
+  }
+},
+{
+  "type": "node",
+  "id": 12299230585,
+  "lat": 53.3963304,
+  "lon": -6.2394338,
+  "tags": {
+    "direction": "235",
+    "highway": "speed_camera",
+    "maxspeed": "80"
+  }
+},
+{
+  "type": "node",
+  "id": 12299230586,
+  "lat": 53.3963210,
+  "lon": -6.2394070,
+  "tags": {
+    "direction": "45",
+    "highway": "speed_camera",
+    "maxspeed": "80"
+  }
+},
+{
+  "type": "node",
+  "id": 13024708249,
+  "lat": 53.3317846,
+  "lon": -6.2940368,
+  "tags": {
+    "highway": "speed_camera",
+    "maxspeed": "50",
+    "note": "Direction unknown.",
+    "operator": "Garda Síochána",
+    "operator:website": "https://www.garda.ie/",
+    "operator:wikidata": "Q1366959",
+    "operator:wikipedia": "en:Garda Síochána",
+    "source": "https://www.garda.ie/en/about-us/our-departments/office-of-corporate-communications/news-media/static-safety-camera-operational-in-dublin-12-from-friday-01-august-2025.html"
+  }
+}
+
+  ]
+}

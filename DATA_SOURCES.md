@@ -465,7 +465,9 @@ The optional ALPR layer reads OpenStreetMap `surveillance:type=ALPR` nodes
 from a community-hosted hourly US/Canada extract, using detail vector tiles.
 It shows mapped locations and available tags, not plate records, camera video,
 current operating status or exhaustive coverage. OSM edit timestamps are not
-presented as field-verification dates. Other regions show no ALPR data.
+presented as field-verification dates. UK cameras come from a bundled OpenStreetMap
+pack (ODbL, rebuilt with `node scripts/build-uk-cameras.mjs`), and UK cards show
+the pack date. Other regions show no ALPR data.
 
 Reads are viewport-bounded, with at most 16 tiles per country, four concurrent
 reads per country, 1,500 displayed records and an hour-long decoded-tile cache.

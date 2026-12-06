@@ -9,6 +9,10 @@
  */
 
 import { createAlprTileSource } from '../layers/alpr/source.js';
+import {
+  createUkAugmentedAlprSource,
+  createUkPackAlprSource,
+} from '../layers/alpr/ukPackSource.js';
 import { GBFS_CITY_REGISTRY } from '../layers/bikeshare/registry.js';
 import { createBikeshareSource } from '../layers/bikeshare/source.js';
 import { createCctvSource } from '../layers/cctv/source.js';
@@ -83,7 +87,10 @@ export function createToolServices({
     wind: createWindSource({ fetchImpl }),
     imagery: createImageryService({ fetchImpl }),
     cables: createBundledCableSource({ fetchImpl }),
-    alpr: createAlprTileSource({ tileFetchImpl: fetchImpl }),
+    alpr: createUkAugmentedAlprSource(
+      createAlprTileSource({ tileFetchImpl: fetchImpl }),
+      createUkPackAlprSource(),
+    ),
     infrastructure: createInfrastructureSource({ fetchImpl }),
     events: createEventPackSource({ fetchImpl }),
     regional: requests.regional,

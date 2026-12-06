@@ -7,10 +7,11 @@ import { fakeDrawPort } from '../../testSupport/fakeDrawPort.mjs';
 import { bindFakeCesiumScene } from '../../testSupport/fakeCesiumScene.mjs';
 import { createAlprMarkerSet } from './markerState.js';
 import { createAlprPresentation } from './presentation.js';
+import { createUkPackAlprSource } from './ukPackSource.js';
 
 /** One camera drawn and painted at (100, 100), over a viewer whose clicks a
  *  label may take. */
-function harness(t) {
+function harness(t, { record: suppliedRecord } = {}) {
   const previousImage = globalThis.Image;
   const project = Cesium.SceneTransforms.worldToWindowCoordinates;
   globalThis.Image = class {
@@ -18,19 +19,25 @@ function harness(t) {
     naturalWidth = 128;
   };
   Cesium.SceneTransforms.worldToWindowCoordinates = () => ({ x: 100, y: 100 });
-  const record = {
+  const record = suppliedRecord || {
     id: 'camera:0',
     latitude: 30,
     longitude: -97,
     directionDeg: 90,
   };
+  const registered = [];
   const drawPort = fakeDrawPort();
   const markers = createAlprMarkerSet();
   markers.attach(drawPort.icons({ id: 'alpr-cameras:test:markers' }));
   const viewer = {
     camera: {
-      positionWC: Cesium.Cartesian3.fromDegrees(-97, 30, 500),
-      pickEllipsoid: () => Cesium.Cartesian3.fromDegrees(-97, 30),
+      positionWC: Cesium.Cartesian3.fromDegrees(
+        record.longitude,
+        record.latitude,
+        500,
+      ),
+      pickEllipsoid: () =>
+        Cesium.Cartesian3.fromDegrees(record.longitude, record.latitude),
     },
     scene: {
       canvas: { clientWidth: 800, clientHeight: 600 },
@@ -62,7 +69,9 @@ function harness(t) {
           selected = null;
         },
         getSelectedEntityContext: () => selected,
-        registerEntityContext() {},
+        registerEntityContext(_carrier, context) {
+          registered.push(context);
+        },
         removeEntityContextsForLayer() {},
         selectEntityContext(carrier) {
           selected = { id: carrier.id, layerId: 'alpr-cameras' };
@@ -103,7 +112,7 @@ function harness(t) {
     drawImage() {},
   };
   paint({ ctx, width: 800, height: 600 });
-  return { state, fake, at: { x: 100, y: 100 } };
+  return { state, fake, registered, at: { x: 100, y: 100 } };
 }
 
 test('a click on a mission label over a camera never selects it, and keeps the selected camera', (t) => {
@@ -173,4 +182,19 @@ test("another layer's card over an ALPR camera keeps the click", (t) => {
   top = null;
   input.tap({ x: 10, y: 10 });
   assert.ok(picks > 0, 'open map: the click reaches the scene');
+});
+
+// The card date comes from a real pack camera, read through the UK source.
+const BRISTOL_BOX = { south: 51.4, west: -2.7, north: 51.5, east: -2.5 };
+
+test('a UK pack camera puts its pack date in the card properties', async (t) => {
+  const [ukRecord] = await createUkPackAlprSource().recordsIn(BRISTOL_BOX);
+  assert.match(ukRecord.packDate, /^\d{4}-\d{2}-\d{2}$/);
+  const { registered } = harness(t, { record: ukRecord });
+  assert.equal(registered[0].properties.packDate, ukRecord.packDate);
+});
+
+test('a camera without a pack date has an empty packDate in the card properties', (t) => {
+  const { registered } = harness(t);
+  assert.equal(registered[0].properties.packDate, undefined);
 });

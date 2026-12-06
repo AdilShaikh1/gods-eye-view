@@ -39,7 +39,7 @@ if (args.includes('--names')) {
 }
 if (args.includes('--help') || args.includes('-h')) {
   console.log(
-    'Usage: node scripts/qa-overpass-offload.mjs [--url] <dev-server-url> [--headful] [--software-gl] [--tour | --pan | --compare | --profile | --coverage | --names]\nChecks street-level mesh alignment for OpenFreeMap roads with/without TomTom flow, ALPR, Camp Mabry, Fort Cavazos, source labels and zero external Overpass/Nominatim requests. With --tour, measures a six-city session plus Austin revisit. The --pan mode checks twenty moves and the --profile mode measures cold/warm phases; --coverage checks the London ALPR row. The --compare mode captures three road sources at five identical tilted photoreal views. All modes record per-view provider requests/bytes and cache hits in qa-shots/overpass-offload-result.json (also a mode-specific result). Writes qa-shots/. Uses platform ANGLE by default; --software-gl opts into slower SwiftShader.',
+    'Usage: node scripts/qa-overpass-offload.mjs [--url] <dev-server-url> [--headful] [--software-gl] [--tour | --pan | --compare | --profile | --coverage | --names]\nChecks street-level mesh alignment for OpenFreeMap roads with/without TomTom flow, ALPR, Camp Mabry, Fort Cavazos, source labels and zero external Overpass/Nominatim requests. With --tour, measures a six-city session plus Austin revisit. The --pan mode checks twenty moves and the --profile mode measures cold/warm phases; --coverage checks the Paris ALPR row. The --compare mode captures three road sources at five identical tilted photoreal views. All modes record per-view provider requests/bytes and cache hits in qa-shots/overpass-offload-result.json (also a mode-specific result). Writes qa-shots/. Uses platform ANGLE by default; --software-gl opts into slower SwiftShader.',
   );
   process.exit(0);
 }
@@ -1428,26 +1428,23 @@ try {
     await page.evaluate(() => window.__godsEyeView.annotations.clear?.());
   }
   if (!pan && !profile && !compare) {
-    beginView('alpr-london');
+    beginView('alpr-paris');
     await page.evaluate(() =>
       window.__godsEyeView.dataManager.setEnabled('traffic', false),
     );
-    await fly(51.5074, -0.1278, 450, 0, -35);
+    await fly(48.8566, 2.3522, 450, 0, -35);
     await page.evaluate(() =>
       window.__godsEyeView.dataManager.setEnabled('alpr-cameras', true),
     );
     await waitForSources();
-    result.alprLondon = await page.evaluate(() =>
+    result.alprParis = await page.evaluate(() =>
       window.__godsEyeView.dataManager.layers
         .get('alpr-cameras')
         .module.getStats(),
     );
-    assert.equal(result.alprLondon.noCoverage, true);
-    assert.equal(result.alprLondon.countLabel, '');
-    assert.equal(
-      result.alprLondon.loadingLabel,
-      'No ALPR data for this area — US and Canada only',
-    );
+    assert.equal(result.alprParis.noCoverage, true);
+    assert.equal(result.alprParis.countLabel, '');
+    assert.equal(result.alprParis.loadingLabel, 'No ALPR data for this area');
     await page.evaluate(() => {
       if (document.querySelector('#data-panel.collapsed'))
         document.querySelector('[data-collapse-target="data-panel"]').click();
@@ -1459,7 +1456,7 @@ try {
       () =>
         document
           .querySelector('[data-layer-id="alpr-cameras"] .data-toggle-meta')
-          ?.textContent.includes('US and Canada only'),
+          ?.textContent.includes('No ALPR data for this area'),
       { timeout: 10000 },
     );
     const row = await page.$('[data-layer-id="alpr-cameras"]');
@@ -1467,7 +1464,7 @@ try {
       await row.evaluate((node) => node.innerText),
       /0 nearby/,
     );
-    await shot('alpr-london');
+    await shot('alpr-paris');
   }
   assert.deepEqual(result.consoleErrors, [], 'zero unexpected console errors');
   assert.deepEqual(
